@@ -4,11 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import ImageUploader from "@/components/ImageUploader";
+import { supabaseClient } from "@/lib/supabase-client";
 import Link from "next/link";
 
 export default function UploadPage() {
   const [images, setImages] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
@@ -18,24 +20,55 @@ export default function UploadPage() {
     if (!canSubmit) return;
     setIsUploading(true);
     setError(null);
+    setUploadProgress(0);
 
     try {
-      // Upload images to Supabase Storage via API
-      const formData = new FormData();
-      images.forEach((file) => {
-        formData.append("images", file);
-      });
+      const sessionId = crypto.randomUUID();
 
-      const uploadRes = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
+      // Create session in Supabase
+      const { error: sessionError } = await supabaseClient
+        .from("analysis_sessions")
+        .insert({ id: sessionId, status: "pending", image_urls: [] });
 
-      if (!uploadRes.ok) {
-        throw new Error("이미지 업로드에 실패했습니다");
+      if (sessionError) {
+        throw new Error("세션 생성에 실패했습니다: " + sessionError.message);
       }
 
-      const { sessionId, imageUrls } = await uploadRes.json();
+      // Upload images directly to Supabase Storage from browser
+      const imageUrls: string[] = [];
+
+      for (let i = 0; i < images.length; i++) {
+        const file = images[i];
+        const ext = file.name.split(".").pop() || "jpg";
+        const filePath = `${sessionId}/${i}.${ext}`;
+
+        const { error: uploadError } = await supabaseClient.storage
+          .from("fashion-images")
+          .upload(filePath, file, {
+            contentType: file.type,
+            upsert: true,
+          });
+
+        if (uploadError) {
+          console.error("Upload error:", uploadError);
+          throw new Error(`이미지 ${i + 1} 업로드 실패: ${uploadError.message}`);
+        }
+
+        const {
+          data: { publicUrl },
+        } = supabaseClient.storage
+          .from("fashion-images")
+          .getPublicUrl(filePath);
+
+        imageUrls.push(publicUrl);
+        setUploadProgress(Math.round(((i + 1) / images.length) * 100));
+      }
+
+      // Update session with image URLs
+      await supabaseClient
+        .from("analysis_sessions")
+        .update({ image_urls: imageUrls })
+        .eq("id", sessionId);
 
       // Store session info in sessionStorage for the analyzing page
       sessionStorage.setItem(
@@ -79,7 +112,7 @@ export default function UploadPage() {
             <p className="text-sm text-red-500 mt-4 text-center">{error}</p>
           )}
 
-          <div className="mt-10 flex justify-center">
+          <div className="mt-10 flex flex-col items-center gap-3">
             <motion.button
               whileHover={canSubmit ? { scale: 1.02 } : {}}
               whileTap={canSubmit ? { scale: 0.98 } : {}}
@@ -97,12 +130,21 @@ export default function UploadPage() {
               {isUploading ? (
                 <span className="flex items-center gap-2">
                   <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  업로드 중...
+                  업로드 중... {uploadProgress}%
                 </span>
               ) : (
                 "패션 평가 시작"
               )}
             </motion.button>
+
+            {isUploading && (
+              <div className="w-48 h-[2px] bg-neutral-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-black transition-all duration-300"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            )}
           </div>
         </motion.div>
       </div>
