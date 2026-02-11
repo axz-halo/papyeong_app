@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { analyzeWithClaude, fetchImageAsBase64 } from "@/lib/claude";
+import { analyzeWithGemini, fetchImageAsBase64 } from "@/lib/gemini";
 import { buildItemExtractionPrompt } from "@/lib/prompts";
 import { ClothingItem } from "@/lib/types";
 
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
       imageUrls.map((url: string) => fetchImageAsBase64(url))
     );
 
-    const response = await analyzeWithClaude(
+    const response = await analyzeWithGemini(
       "당신은 패션 아이템 분석 전문가입니다. 반드시 JSON 배열 형식으로만 응답하세요.",
       buildItemExtractionPrompt(),
       imageBase64Array

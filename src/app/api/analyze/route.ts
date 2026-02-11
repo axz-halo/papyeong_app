@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
-import { analyzeWithClaude, fetchImageAsBase64 } from "@/lib/claude";
+import { analyzeWithGemini, fetchImageAsBase64 } from "@/lib/gemini";
 import {
   buildJudgeSystemPrompt,
   buildJudgeUserPrompt,
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       const systemPrompt = buildJudgeSystemPrompt(judge);
       const userPrompt = buildJudgeUserPrompt();
 
-      const response = await analyzeWithClaude(
+      const response = await analyzeWithGemini(
         systemPrompt,
         userPrompt,
         imageBase64Array
@@ -112,14 +112,14 @@ export async function POST(req: NextRequest) {
     });
 
     // Run style analysis in parallel
-    const stylePromise = analyzeWithClaude(
+    const stylePromise = analyzeWithGemini(
       "당신은 세계적인 패션 스타일 분석가입니다. 반드시 JSON 형식으로만 응답하세요.",
       buildStyleAnalysisPrompt(),
       imageBase64Array
     );
 
     // Run item extraction in parallel
-    const itemsPromise = analyzeWithClaude(
+    const itemsPromise = analyzeWithGemini(
       "당신은 패션 아이템 분석 전문가입니다. 반드시 JSON 배열 형식으로만 응답하세요.",
       buildItemExtractionPrompt(),
       imageBase64Array
